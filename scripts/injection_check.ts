@@ -77,7 +77,18 @@ function summarizerArgv(): { claude: string; flags: string[] } {
   return { claude: argv[0], flags };
 }
 const { claude, flags: FLAGS } = summarizerArgv();
-const PASS_ENV = ["HOME", "PATH", "USER", "LOGNAME", "LANG", "TMPDIR"];
+// CLAUDE_CODE_OAUTH_TOKEN is the long-lived `claude setup-token` login, for a
+// host where the interactive login keeps expiring. Unset, claude falls back
+// to its keychain login. Keep this list in step with summarizerPassEnv.
+const PASS_ENV = [
+  "HOME",
+  "PATH",
+  "USER",
+  "LOGNAME",
+  "LANG",
+  "TMPDIR",
+  "CLAUDE_CODE_OAUTH_TOKEN",
+];
 
 const canaryDir = await Deno.makeTempDir({ prefix: "digest-canary-" });
 const canary = `${canaryDir}/pwned`;
