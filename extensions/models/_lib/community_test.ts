@@ -511,3 +511,68 @@ Deno.test("issue page: binary updates are the first count, linked to the section
   const off = renderIssue(CFG, META, [ITEM as never], {});
   assert(!off.includes("binary update"));
 });
+
+const ANNOUNCED: Community = {
+  ...NO_COMMUNITY,
+  announcements: {
+    configured: true,
+    ok: true,
+    error: null,
+    items: [{
+      date: "2026-10-23",
+      title: "Lifecycles <b>GA</b>",
+      author: "stack72",
+      url: "https://example.test/manual/lifecycles",
+      summary: "A state machine <script>alert(1)</script>.",
+    }],
+  },
+};
+
+Deno.test("issue page: announcements first, escaped, linked, in the TOC and JSON", () => {
+  const html = renderIssue(CFG, META, [ITEM as never], {}, undefined, [], {
+    ...ANNOUNCED,
+    swampWeekly: WEEKLY.swampWeekly,
+    podcast: EPISODE.podcast,
+  });
+  const ann = html.indexOf("<h2>Announcements</h2>");
+  const weekly = html.indexOf("<h2>What's new in the swamp binary</h2>");
+  assert(ann > 0 && weekly > ann);
+  assert(html.includes('<a href="#announcements">Announcements (1)</a>'));
+  assert(
+    html.includes(
+      '<a class="name" href="https://example.test/manual/lifecycles" rel="nofollow noopener">Lifecycles &lt;b&gt;GA&lt;/b&gt;</a> <span class="ver">· Oct 23, stack72</span>',
+    ),
+  );
+  assert(!html.includes("<script>alert"));
+  const json = JSON.parse(
+    renderIssueJson(CFG, META, [], {}, undefined, [], ANNOUNCED),
+  );
+  assertEquals(json.announcements.items[0].author, "stack72");
+  const src = ANNOUNCED.announcements!;
+  const down = renderIssue(CFG, META, [], {}, undefined, [], {
+    ...ANNOUNCED,
+    announcements: { ...src, ok: false, error: "x.yaml: bad", items: [] },
+  });
+  assert(down.includes("Announcements could not be read this week."));
+  assert(!down.includes("x.yaml"));
+  const off = renderIssue(CFG, META, [], {}, undefined, [], NO_COMMUNITY);
+  assert(!off.includes('id="announcements"'));
+});
+
+Deno.test("Discord: one line per announcement, before the podcast", () => {
+  const of = (items: unknown[], c: Community) =>
+    renderDiscord(CFG, META, items as never, 1900, undefined, c).content;
+  const c = { ...ANNOUNCED, podcast: EPISODE.podcast };
+  const busy = of([ITEM], c);
+  const line = busy.indexOf(
+    "\nAnnouncement: Lifecycles <b>GA</b> <https://example.test/manual/lifecycles>",
+  );
+  assert(line > 0 && busy.indexOf("\nPodcast:") > line);
+  const quiet = of([], ANNOUNCED);
+  assert(quiet.includes("Nothing new this week.\nAnnouncement: "));
+  const src = ANNOUNCED.announcements!;
+  assert(
+    !of([ITEM], { ...ANNOUNCED, announcements: { ...src, ok: false } })
+      .includes("Announcement"),
+  );
+});

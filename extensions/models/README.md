@@ -16,7 +16,7 @@ Run in this order, normally from one workflow:
 | `collect`   | Snapshots the registry and builds the next issue from every version published or yanked in the window | reads the registry                      |
 | `classify`  | Measures each update's real code change and moves those below the threshold to "Minor updates" | downloads both versions of each update |
 | `summarize` | Summarizes each item and validates every summary                                                  | runs your summarizer command            |
-| `community` | Reads the week's Swamp Weekly summaries, podcast episodes and feed posts; a source that fails is recorded, not thrown | reads `swampWeeklyDir`, `podcastSitemapUrl`, `communityFeedUrl` |
+| `community` | Reads the week's announcements, Swamp Weekly summaries, podcast episodes and feed posts; a source that fails is recorded, not thrown | reads `announcementsDir`, `swampWeeklyDir`, `podcastSitemapUrl`, `communityFeedUrl` |
 | `render`    | Renders the issue page and JSON, index, feed, `llms.txt`, sitemap and Discord payload; `outDir` also writes them to disk for preview | none                                   |
 | `publish`   | Commits the site to `githubRepo`@`githubBranch` (default `gh-pages`) as one commit               | **only with `dryRun: false`**           |
 | `announce`  | Posts the announcement to `discordWebhookUrl`                                                    | **only with `dryRun: false`**           |
@@ -63,7 +63,26 @@ more new extensions is grouped the same way.
 
 ### Community sections
 
-Three optional sources, each off until its argument is set:
+Four optional sources, each off until its argument is set:
+
+- **`announcementsDir`**: a directory of hand-written summaries of posts in
+  the Swamp Club Discord #announcements channel (a feature going generally
+  available, a migration tool shipping). Discord has no public feed, so each
+  post is summarised into one file whose name starts with the post's date;
+  an optional `-slug` after the date keeps two posts on one day apart and
+  orders them. Files dated inside the window become an "Announcements" section:
+
+  ```yaml
+  # 2026-12-13-lifecycles.yaml
+  title: Behavior lifecycles are generally available
+  author: stack72            # optional
+  url: https://swamp-club.com/manual/tutorials/your-first-lifecycle  # optional
+  summary: A lifecycle is a state machine on a behavior type.          # optional
+  ```
+
+  The same rules as `swampWeeklyDir` apply: unknown keys are an error, the
+  `url` must be https and loses its query string, and attachment links are
+  refused.
 
 - **`swampWeeklyDir`**: a directory of hand-written summaries of Swamp
   Weekly, the swamp team's short Friday video on what shipped in the swamp
@@ -97,10 +116,10 @@ Three optional sources, each off until its argument is set:
   window are read from their schema.org `PodcastEpisode` JSON-LD and linked,
   with their YouTube video when the page has one.
 
-All three appear above the registry sections, Swamp Weekly first. Shipped
+All four appear above the registry sections, announcements first, then Swamp Weekly. Shipped
 stories (not `inProgress` ones) are also the first count on the page and in
 the Discord announcement, as `N swamp binary updates`. The announcement gets
-one `Podcast:` line per episode.
+one `Announcement:` line per post, then one `Podcast:` line per episode.
 
 If a source cannot be read, the issue says "could not be read this week" and
 still goes out; the error is kept in the `community` data (`errors`) so the
@@ -239,7 +258,7 @@ Secrets come from a vault (`${{ vault.get(...) }}`) and are marked sensitive:
 Other useful arguments: `siteUrl` (required), `siteTitle`, `disclaimer`,
 `maxSummaries` (cap on summarizer calls per issue; the rest get metadata
 summaries), `summarizerConcurrency`, `diffBudgetChars`, `familyDiffSample`,
-`communityFeedUrl`, `podcastSitemapUrl`, `swampWeeklyDir`.
+`communityFeedUrl`, `podcastSitemapUrl`, `swampWeeklyDir`, `announcementsDir`.
 
 ## Example workflow
 

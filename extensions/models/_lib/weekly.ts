@@ -61,7 +61,7 @@ const FileSchema = z.strictObject({
 });
 
 /** An https URL with no query or fragment; throws on anything else. */
-function watchUrl(u: string, file: string): string {
+export function watchUrl(u: string, file: string): string {
   let p: URL;
   try {
     p = new URL(u);
@@ -104,7 +104,7 @@ export function parseWeekly(
   };
 }
 
-const realDate = (d: string) =>
+export const realDate = (d: string) =>
   !Number.isNaN(Date.parse(`${d}T12:00:00Z`)) &&
   new Date(`${d}T12:00:00Z`).toISOString().startsWith(d);
 
