@@ -102,6 +102,7 @@ import { decodeBase64, encodeBase64 } from "jsr:@std/encoding@1.0.10/base64";
 import { publishFiles } from "./_lib/publish.ts";
 import { fetchFeed, fetchPodcast } from "./_lib/community.ts";
 import { readWeekly } from "./_lib/weekly.ts";
+import { readAnnouncements } from "./_lib/announcements.ts";
 
 const DEFAULT_DISCLAIMER =
   "Generated automatically from public swamp registry data. Summaries are machine-written descriptions of each change, " +
@@ -166,6 +167,9 @@ const GlobalArgsSchema = z.object({
   ),
   podcastSitemapUrl: z.string().url().optional().describe(
     "Sitemap listing /podcast/YYYY-MM-DD episode pages; episodes dated in the week get a section, e.g. https://swamp-club.com/sitemap.xml. Unset: no section",
+  ),
+  announcementsDir: z.string().optional().describe(
+    'Absolute path of a directory of hand-written announcement summaries, one YYYY-MM-DD[-slug].yaml per post; posts dated in the week get an "Announcements" section. Unset: no section',
   ),
   swampWeeklyDir: z.string().optional().describe(
     'Absolute path of a directory of hand-written Swamp Weekly summaries, one YYYY-MM-DD.yaml per video; videos dated in the week get a "What\'s new in the swamp binary" section. Unset: no section',
@@ -291,6 +295,13 @@ const EMPTY_SOURCE = { configured: false, ok: true, error: null, items: [] };
 
 const CommunitySchema = z.object({
   slug: z.string(),
+  announcements: SourceSchema(z.object({
+    date: z.string(),
+    title: z.string(),
+    author: z.string(),
+    url: z.string().nullable(),
+    summary: z.string(),
+  })).default(EMPTY_SOURCE),
   swampWeekly: SourceSchema(z.object({
     date: z.string(),
     title: z.string(),
@@ -512,7 +523,7 @@ export const model = {
   type: "@sntxrr/registry-digest",
   description:
     "Weekly digest of new, updated, pre-release, yanked and removed swamp registry extensions, published as a static site and announced on Discord",
-  version: "2026.11.20.1",
+  version: "2026.12.14.1",
   globalArguments: GlobalArgsSchema,
   resources: {
     issue: {
@@ -868,7 +879,7 @@ export const model = {
 
     community: {
       description:
-        "Read the week's Swamp Weekly summaries, podcast episodes and community feed posts. A source that fails is recorded, not thrown: the issue says it is unavailable.",
+        "Read the week's announcements, Swamp Weekly summaries, podcast episodes and community feed posts. A source that fails is recorded, not thrown: the issue says it is unavailable.",
       arguments: z.object({}),
       execute: async (_args: Seams, ctx: Ctx) => {
         const g = ctx.globalArgs;
@@ -902,6 +913,16 @@ export const model = {
             return { configured: true, ok: false, error, items: [] as T[] };
           }
         }
+        const announcements = await source(
+          "announcements",
+          g.announcementsDir,
+          (dir) => {
+            if (!dir.startsWith("/")) {
+              throw new Error("announcementsDir must be an absolute path");
+            }
+            return readAnnouncements(dir, w);
+          },
+        );
         const swampWeekly = await source(
           "swamp weekly",
           g.swampWeeklyDir,
@@ -923,9 +944,10 @@ export const model = {
           (u) => fetchFeed(u, w, _args._fetch),
         );
         ctx.logger.info(
-          "Community for {slug}: {s} Swamp Weekly videos, {p} podcast episodes, {f} feed posts, {e} errors",
+          "Community for {slug}: {a} announcements, {s} Swamp Weekly videos, {p} podcast episodes, {f} feed posts, {e} errors",
           {
             slug: issue.slug,
+            a: announcements.items.length,
             s: swampWeekly.items.length,
             p: podcast.items.length,
             f: feed.items.length,
@@ -934,6 +956,7 @@ export const model = {
         );
         const handle = await ctx.writeResource("community", "community", {
           slug: issue.slug,
+          announcements,
           swampWeekly,
           podcast,
           feed,
@@ -968,7 +991,8 @@ export const model = {
         }
         const archive = (await read<Archive>(ctx, "archive"))?.issues ?? [];
         const wantsCommunity = Boolean(
-          g.communityFeedUrl || g.podcastSitemapUrl || g.swampWeeklyDir,
+          g.communityFeedUrl || g.podcastSitemapUrl || g.swampWeeklyDir ||
+            g.announcementsDir,
         );
         const comm = wantsCommunity
           ? await mustRead<CommunityData>(ctx, "community", "community")
@@ -980,6 +1004,7 @@ export const model = {
         }
         const community = comm
           ? {
+            announcements: comm.announcements,
             swampWeekly: comm.swampWeekly,
             podcast: comm.podcast,
             feed: comm.feed,

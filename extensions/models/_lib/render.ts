@@ -13,6 +13,7 @@
 import { type Item, itemId, type Section, SECTION_ORDER } from "./digest.ts";
 import type { FeedPost, PodcastEpisode } from "./community.ts";
 import type { WeeklyEpisode } from "./weekly.ts";
+import type { Announcement } from "./announcements.ts";
 
 export interface IssueMeta {
   slug: string;
@@ -71,6 +72,8 @@ export interface CommunitySource<T> {
 }
 
 export interface Community {
+  /** Swamp Club Discord announcements, summarised by hand; absent means not configured. */
+  announcements?: CommunitySource<Announcement>;
   /** Swamp Weekly, summarised by hand; absent means not configured. */
   swampWeekly?: CommunitySource<WeeklyEpisode>;
   podcast: CommunitySource<PodcastEpisode>;
@@ -303,10 +306,36 @@ function renderWeekly(s: CommunitySource<WeeklyEpisode>): string {
   return `<section class="community" id="swamp-weekly"><h2>What's new in the swamp binary</h2>${body}</section>`;
 }
 
+function renderAnnouncements(s: CommunitySource<Announcement>): string {
+  const body = !s.ok
+    ? `<p class="empty">Announcements could not be read this week.</p>`
+    : s.items.length === 0
+    ? `<p class="empty">No announcements this week.</p>`
+    : `<ul>${
+      s.items.map((a) => {
+        const url = safeUrl(a.url);
+        const title = url
+          ? `<a class="name" href="${
+            escapeHtml(url)
+          }" rel="nofollow noopener">${escapeHtml(a.title)}</a>`
+          : `<span class="name">${escapeHtml(a.title)}</span>`;
+        return `<li>${title} <span class="ver">· ${
+          escapeHtml(dayMonth(a.date))
+        }${a.author ? `, ${escapeHtml(a.author)}` : ""}</span>${
+          a.summary ? `<p class="sum">${escapeHtml(a.summary)}</p>` : ""
+        }</li>`;
+      }).join("\n")
+    }</ul>`;
+  return `<section class="community" id="announcements"><h2>Announcements</h2>${body}</section>`;
+}
+
 function renderCommunity(c: Community): string {
   const parts: string[] = [];
   const unavailable = (what: string) =>
     `<p class="empty">The ${what} could not be read this week.</p>`;
+  if (c.announcements?.configured) {
+    parts.push(renderAnnouncements(c.announcements));
+  }
   if (c.swampWeekly?.configured) parts.push(renderWeekly(c.swampWeekly));
   if (c.podcast.configured) {
     const body = !c.podcast.ok
@@ -595,6 +624,15 @@ export function renderIssue(
   // Community sections get plain links; registry sections are reached from
   // their counts above.
   const toc: string[] = [];
+  if (community.announcements?.configured) {
+    toc.push(
+      `<a href="#announcements">Announcements${
+        community.announcements.items.length
+          ? ` (${community.announcements.items.length})`
+          : ""
+      }</a>`,
+    );
+  }
   if (community.swampWeekly?.configured) {
     toc.push(`<a href="#swamp-weekly">What's new in the swamp binary</a>`);
   }
@@ -766,10 +804,21 @@ export function renderDiscord(
         : [];
     }).join("")
     : "";
+  // One line per announcement: our own hand-written title, escaped, linked
+  // in angle brackets so Discord does not embed it.
+  const announced = community.announcements?.ok
+    ? community.announcements.items.map((a) => {
+      const u = safeUrl(a.url);
+      return `\nAnnouncement: ${escapeDiscord(a.title.slice(0, 120))}${
+        u ? ` <${u}>` : ""
+      }`;
+    }).join("")
+    : "";
   const binary = binaryUpdates(community);
   if (items.length === 0 && !binary) {
     return {
-      content: `${head}\nNothing new this week.${podcast}\n<${url}>`,
+      content:
+        `${head}\nNothing new this week.${announced}${podcast}\n<${url}>`,
       allowed_mentions: { parse: [] },
       flags: 4,
     };
@@ -782,8 +831,9 @@ export function renderDiscord(
     `${c[s]} ${lowerFirst(SECTION_TITLES[s])}`
   );
   if (binary) lines.unshift(`${binary} ${binaryLabel(binary)}`);
+  const extra = `${announced}${podcast}`;
   const content = `${head}\n<${url}>\n\n${escapeDiscord(lines.join("\n"))}${
-    podcast ? `\n${podcast}` : ""
+    extra ? `\n${extra}` : ""
   }`;
   return {
     content: content.slice(0, maxChars),
@@ -864,6 +914,9 @@ export function renderIssueJson(
         }),
       }];
     }),
+    announcements: community.announcements
+      ? source(community.announcements)
+      : undefined,
     swampWeekly: community.swampWeekly
       ? source(community.swampWeekly)
       : undefined,
