@@ -523,7 +523,7 @@ export const model = {
   type: "@sntxrr/registry-digest",
   description:
     "Weekly digest of new, updated, pre-release, yanked and removed swamp registry extensions, published as a static site and announced on Discord",
-  version: "2026.12.14.1",
+  version: "2026.12.23.1",
   globalArguments: GlobalArgsSchema,
   resources: {
     issue: {

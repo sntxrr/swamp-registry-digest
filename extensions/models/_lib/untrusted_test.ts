@@ -118,6 +118,33 @@ Deno.test("validator withholds an over-long summary", () => {
   assertFalse(validateSummary("word ".repeat(100), 320).ok);
 });
 
+Deno.test("prompt asks for the whole family when a new family is collapsed", () => {
+  const members = ["a", "b", "c"].map((n) =>
+    entry({ section: "new", name: `@acme/cloud/${n}`, family: "@acme/cloud" })
+  );
+  const family: Item = {
+    section: "new",
+    key: "@acme/cloud",
+    collapsed: true,
+    entries: members,
+  };
+  const p = buildPrompt({ item: family, diffs: new Map() }, 320);
+  assertStringIncludes(p, "family of 3 new extensions");
+  assertStringIncludes(p, "not one member");
+  assertFalse(p.includes("what this new extension does"));
+
+  const single: Item = {
+    section: "new",
+    key: members[0].name,
+    collapsed: false,
+    entries: [members[0]],
+  };
+  assertStringIncludes(
+    buildPrompt({ item: single, diffs: new Map() }, 320),
+    "what this new extension does",
+  );
+});
+
 Deno.test("prompt fences third-party material with an unguessable delimiter", () => {
   const p1 = buildPrompt({
     item: item(
