@@ -12,6 +12,7 @@
 
 import { type Item, itemId, type Section, SECTION_ORDER } from "./digest.ts";
 import type { FeedPost, PodcastEpisode } from "./community.ts";
+import type { SwampReleases } from "./releases.ts";
 import type { WeeklyEpisode } from "./weekly.ts";
 import type { Announcement } from "./announcements.ts";
 
@@ -76,6 +77,8 @@ export interface Community {
   announcements?: CommunitySource<Announcement>;
   /** Swamp Weekly, summarised by hand; absent means not configured. */
   swampWeekly?: CommunitySource<WeeklyEpisode>;
+  /** Set only when the week has no Swamp Weekly stories to show. */
+  swampReleases?: SwampReleases | null;
   podcast: CommunitySource<PodcastEpisode>;
   feed: CommunitySource<FeedPost>;
 }
@@ -279,11 +282,33 @@ const dayMonth = (d: string) =>
     timeZone: "UTC",
   });
 
-function renderWeekly(s: CommunitySource<WeeklyEpisode>): string {
+/** Stands in for Swamp Weekly: how many builds shipped, and where to read about them. */
+function renderReleases(r: SwampReleases): string {
+  if (r.count === 0) return "No new swamp builds this week.";
+  const url = safeUrl(r.url);
+  const notes = url
+    ? `<a href="${
+      escapeHtml(url)
+    }" rel="nofollow noopener">swamp release notes</a>`
+    : "swamp release notes";
+  return r.count === null
+    ? `See the ${notes} for what shipped this week.`
+    : `${r.count} swamp ${
+      r.count === 1 ? "build" : "builds"
+    } shipped this week. See the ${notes} for what changed.`;
+}
+
+function renderWeekly(
+  s: CommunitySource<WeeklyEpisode>,
+  releases?: SwampReleases | null,
+): string {
+  const instead = releases ? renderReleases(releases) : "";
   const body = !s.ok
-    ? `<p class="empty">Swamp Weekly could not be read this week.</p>`
+    ? `<p class="empty">Swamp Weekly could not be read this week.${
+      instead && ` ${instead}`
+    }</p>`
     : s.items.length === 0
-    ? `<p class="empty">No Swamp Weekly this week.</p>`
+    ? `<p class="empty">${instead || "No Swamp Weekly this week."}</p>`
     : s.items.map((e) => {
       const url = safeUrl(e.url);
       const name = url
@@ -336,7 +361,9 @@ function renderCommunity(c: Community): string {
   if (c.announcements?.configured) {
     parts.push(renderAnnouncements(c.announcements));
   }
-  if (c.swampWeekly?.configured) parts.push(renderWeekly(c.swampWeekly));
+  if (c.swampWeekly?.configured) {
+    parts.push(renderWeekly(c.swampWeekly, c.swampReleases));
+  }
   if (c.podcast.configured) {
     const body = !c.podcast.ok
       ? unavailable("podcast")
@@ -920,6 +947,7 @@ export function renderIssueJson(
     swampWeekly: community.swampWeekly
       ? source(community.swampWeekly)
       : undefined,
+    swampReleases: community.swampReleases ?? undefined,
     podcast: source(community.podcast),
     feed: source(community.feed),
   };

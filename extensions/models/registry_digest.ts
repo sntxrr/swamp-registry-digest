@@ -41,6 +41,8 @@
  *    goes out. `community` records the error, so a caller can alert on it.
  *    Swamp Weekly (the team's Friday video) has no public source, so it is
  *    read from hand-written files in `swampWeeklyDir`; see `_lib/weekly.ts`.
+ *    In a week with no file, `swampReleasesRepo` supplies a count of the
+ *    builds that shipped and a link to their notes; see `_lib/releases.ts`.
  *
  * @module
  */
@@ -101,6 +103,7 @@ import {
 import { decodeBase64, encodeBase64 } from "jsr:@std/encoding@1.0.10/base64";
 import { publishFiles } from "./_lib/publish.ts";
 import { fetchFeed, fetchPodcast } from "./_lib/community.ts";
+import { countReleases, releasesUrl, REPO_RE } from "./_lib/releases.ts";
 import { readWeekly } from "./_lib/weekly.ts";
 import { readAnnouncements } from "./_lib/announcements.ts";
 
@@ -173,6 +176,9 @@ const GlobalArgsSchema = z.object({
   ),
   swampWeeklyDir: z.string().optional().describe(
     'Absolute path of a directory of hand-written Swamp Weekly summaries, one YYYY-MM-DD.yaml per video; videos dated in the week get a "What\'s new in the swamp binary" section. Unset: no section',
+  ),
+  swampReleasesRepo: z.string().regex(REPO_RE).optional().describe(
+    "Public GitHub owner/name whose releases stand in for Swamp Weekly in a week with no file in `swampWeeklyDir`, e.g. swamp-club/swamp: the section shows how many builds shipped and links to the release notes. Unset: no fallback",
   ),
   siteAssetsDir: z.string().optional().describe(
     "Absolute path of a directory of static files (images, fonts, licences) published with the site at the same relative paths",
@@ -313,6 +319,11 @@ const CommunitySchema = z.object({
       inProgress: z.boolean(),
     })),
   })).default(EMPTY_SOURCE),
+  /** The fallback when swampWeekly has no items; count null = unreadable. */
+  swampReleases: z.object({
+    url: z.string(),
+    count: z.number().nullable(),
+  }).nullable().default(null),
   podcast: SourceSchema(z.object({
     title: z.string(),
     episodeNumber: z.number().nullable(),
@@ -523,7 +534,7 @@ export const model = {
   type: "@sntxrr/registry-digest",
   description:
     "Weekly digest of new, updated, pre-release, yanked and removed swamp registry extensions, published as a static site and announced on Discord",
-  version: "2026.12.23.1",
+  version: "2026.12.28.1",
   globalArguments: GlobalArgsSchema,
   resources: {
     issue: {
@@ -933,6 +944,21 @@ export const model = {
             return readWeekly(dir, w);
           },
         );
+        let swampReleases: CommunityData["swampReleases"] = null;
+        if (
+          g.swampReleasesRepo && swampWeekly.configured &&
+          swampWeekly.items.length === 0
+        ) {
+          const got = await source(
+            "swamp releases",
+            g.swampReleasesRepo,
+            async (repo) => [await countReleases(repo, w, _args._fetch)],
+          );
+          swampReleases = {
+            url: releasesUrl(g.swampReleasesRepo),
+            count: got.items[0] ?? null,
+          };
+        }
         const podcast = await source(
           "podcast",
           g.podcastSitemapUrl,
@@ -958,6 +984,7 @@ export const model = {
           slug: issue.slug,
           announcements,
           swampWeekly,
+          swampReleases,
           podcast,
           feed,
           errors,
@@ -1006,6 +1033,7 @@ export const model = {
           ? {
             announcements: comm.announcements,
             swampWeekly: comm.swampWeekly,
+            swampReleases: comm.swampReleases,
             podcast: comm.podcast,
             feed: comm.feed,
           }

@@ -466,6 +466,57 @@ Deno.test("issue page: Swamp Weekly empty, unavailable, and unconfigured", () =>
   );
 });
 
+Deno.test("issue page: the releases fallback replaces an empty Swamp Weekly", () => {
+  const src = WEEKLY.swampWeekly!;
+  const url = "https://github.com/o/r/releases";
+  const page = (c: Partial<Community>) =>
+    renderIssue(CFG, META, [], {}, undefined, [], {
+      ...WEEKLY,
+      swampWeekly: { ...src, items: [] },
+      ...c,
+    });
+  const link =
+    `<a href="${url}" rel="nofollow noopener">swamp release notes</a>`;
+  const many = page({ swampReleases: { url, count: 125 } });
+  assert(many.includes(`125 swamp builds shipped this week. See the ${link}`));
+  assert(!many.includes("No Swamp Weekly this week."));
+  assert(!many.includes("swamp binary update"));
+  assert(
+    page({ swampReleases: { url, count: 1 } }).includes(
+      "1 swamp build shipped",
+    ),
+  );
+  assert(
+    page({ swampReleases: { url, count: 0 } }).includes(
+      "No new swamp builds this week.",
+    ),
+  );
+  assert(
+    page({ swampReleases: { url, count: null } }).includes(
+      `See the ${link} for what shipped this week.`,
+    ),
+  );
+  assert(
+    page({
+      swampWeekly: { ...src, ok: false, error: "x", items: [] },
+      swampReleases: { url, count: 2 },
+    }).includes("Swamp Weekly could not be read this week. 2 swamp builds"),
+  );
+  // A week with stories shows them, not the fallback.
+  assert(
+    !page({ swampWeekly: src, swampReleases: { url, count: 2 } }).includes(
+      "2 swamp builds",
+    ),
+  );
+  const json = JSON.parse(
+    renderIssueJson(CFG, META, [], {}, undefined, [], {
+      ...WEEKLY,
+      swampReleases: { url, count: 2 },
+    }),
+  );
+  assertEquals(json.swampReleases, { url, count: 2 });
+});
+
 Deno.test("Discord: shipped Swamp Weekly stories are the first count", () => {
   const of = (items: unknown[], c: Community) =>
     renderDiscord(CFG, META, items as never, 1900, undefined, c).content;

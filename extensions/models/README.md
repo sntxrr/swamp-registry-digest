@@ -16,7 +16,7 @@ Run in this order, normally from one workflow:
 | `collect`   | Snapshots the registry and builds the next issue from every version published or yanked in the window | reads the registry                      |
 | `classify`  | Measures each update's real code change and moves those below the threshold to "Minor updates" | downloads both versions of each update |
 | `summarize` | Summarizes each item and validates every summary                                                  | runs your summarizer command            |
-| `community` | Reads the week's announcements, Swamp Weekly summaries, podcast episodes and feed posts; a source that fails is recorded, not thrown | reads `announcementsDir`, `swampWeeklyDir`, `podcastSitemapUrl`, `communityFeedUrl` |
+| `community` | Reads the week's announcements, Swamp Weekly summaries, podcast episodes and feed posts; a source that fails is recorded, not thrown | reads `announcementsDir`, `swampWeeklyDir`, `swampReleasesRepo`, `podcastSitemapUrl`, `communityFeedUrl` |
 | `render`    | Renders the issue page and JSON, index, feed, `llms.txt`, sitemap and Discord payload; `outDir` also writes them to disk for preview | none                                   |
 | `publish`   | Commits the site to `githubRepo`@`githubBranch` (default `gh-pages`) as one commit               | **only with `dryRun: false`**           |
 | `announce`  | Posts the announcement to `discordWebhookUrl`                                                    | **only with `dryRun: false`**           |
@@ -107,6 +107,15 @@ Four optional sources, each off until its argument is set:
   Unknown keys are an error, so a typo fails loudly instead of vanishing. The
   `url` must be https and loses its query string; a Discord attachment link
   (`cdn.discordapp.com`) is refused because it expires. Link the message.
+
+- **`swampReleasesRepo`**: the fallback for a week with no `swampWeeklyDir`
+  file, e.g. `swamp-club/swamp`. The section then says how many builds were
+  released in the window and links to the release notes. It reads GitHub's
+  public API without a token, and only in those weeks. If GitHub cannot be
+  read, the section still links to the notes and the error is recorded. The
+  count is not added to the page's counts or the Discord announcement. To
+  show highlights instead, write a file (its `title` and `url` can name the
+  release notes) and rerun `community` and `render`.
 
 - **`communityFeedUrl`**: an RSS feed (e.g. `https://swamp-club.com/feed.xml`).
   Posts whose `pubDate` falls in the window get a section, linked to their
@@ -258,7 +267,8 @@ Secrets come from a vault (`${{ vault.get(...) }}`) and are marked sensitive:
 Other useful arguments: `siteUrl` (required), `siteTitle`, `disclaimer`,
 `maxSummaries` (cap on summarizer calls per issue; the rest get metadata
 summaries), `summarizerConcurrency`, `diffBudgetChars`, `familyDiffSample`,
-`communityFeedUrl`, `podcastSitemapUrl`, `swampWeeklyDir`, `announcementsDir`.
+`communityFeedUrl`, `podcastSitemapUrl`, `swampWeeklyDir`, `swampReleasesRepo`,
+`announcementsDir`.
 
 ## Example workflow
 
