@@ -65,7 +65,7 @@ export function cleanText(s: unknown, max: number): string {
   return t.length > max ? `${t.slice(0, max - 1).trimEnd()}…` : t;
 }
 
-async function getText(
+export async function getText(
   url: string,
   fetchFn: Fetch,
   accept: string,

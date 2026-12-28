@@ -438,6 +438,55 @@ Deno.test("community records a bad Swamp Weekly file as a failed source", async 
   assertStringIncludes(c.errors[0], "swamp weekly: ");
 });
 
+Deno.test("community falls back to the release count only without a Swamp Weekly file", async () => {
+  const dir = await Deno.makeTempDir();
+  try {
+    let status = 200;
+    let calls = 0;
+    const f: typeof fetch = () => {
+      calls++;
+      return Promise.resolve(
+        new Response(
+          JSON.stringify([
+            { id: 2, published_at: "2026-10-21T00:00:00Z" },
+            { id: 1, published_at: "2026-10-01T00:00:00Z" },
+          ]),
+          { status },
+        ),
+      );
+    };
+    const run = async () => {
+      const { context, getWrittenResources } = ctx({ issue: ISSUE_ONLY }, {
+        ...GLOBAL,
+        swampWeeklyDir: dir,
+        swampReleasesRepo: "o/r",
+      });
+      await model.methods.community.execute({ _fetch: f }, context);
+      return getWrittenResources().find((r) => r.name === "community")!
+        .data as Record<string, any>;
+    };
+    const url = "https://github.com/o/r/releases";
+    const ok = await run();
+    assertEquals([ok.swampReleases, ok.errors], [{ url, count: 1 }, []]);
+
+    status = 403; // rate limited: keep the link, record the error
+    const down = await run();
+    assertEquals(down.swampReleases, { url, count: null });
+    assertStringIncludes(down.errors[0], "swamp releases: ");
+    assertStringIncludes(down.errors[0], "HTTP 403");
+
+    await Deno.writeTextFile(
+      `${dir}/2026-10-23.yaml`,
+      "stories:\n  - title: Restarts keep runs going\n",
+    );
+    calls = 0;
+    const file = await run();
+    assertEquals([file.swampReleases, file.errors, calls], [null, [], 0]);
+  } finally {
+    await Deno.remove(dir, { recursive: true });
+  }
+});
+
 Deno.test("render requires this week's community data once a source is configured", async () => {
   const sums = {
     slug: "2026-10-19",
